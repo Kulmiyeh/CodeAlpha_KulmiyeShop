@@ -1,82 +1,171 @@
-import { createContext, useContext, useMemo } from "react";
-import { useLocalStorage } from "../hooks/useLocalStorage.js";
+import {
+  createContext,
+  useContext,
+  useEffect,
+  useMemo,
+  useState,
+} from "react";
+import { supabase, hasSupabaseConfig } from "../lib/supabase.js";
 
 const AuthContext = createContext(null);
 
-const USERS_KEY = "shopwave:users";
-const SESSION_KEY = "shopwave:session";
-
-// Note: this is a mock auth system for demo purposes only.
-// Passwords live in localStorage and are not hashed — do not use in production.
+/**
+ * Auth is backed by Supabase Auth. A matching row in `public.profiles` is
+ * created automatically by a database trigger on sign-up.
+ *
+ * Shape exposed to the rest of the app:
+ *   user             -> { id, name, email, createdAt } | null
+ *   isAuthenticated  -> boolean
+ *   loading          -> true while the initial session loads
+ *   register         -> async ({ name, email, password })
+ *   login            -> async ({ email, password })
+ *   logout           -> async ()
+ *   updateProfile    -> async ({ name, email })
+ */
 export function AuthProvider({ children }) {
-  const [users, setUsers] = useLocalStorage(USERS_KEY, []);
-  const [session, setSession] = useLocalStorage(SESSION_KEY, null);
+  const [session, setSession] = useState(null);
+  const [profile, setProfile] = useState(null);
+  const [loading, setLoading] = useState(hasSupabaseConfig);
+
+  // Load initial session and subscribe to auth changes.
+  useEffect(() => {
+    /* eslint-disable react-hooks/set-state-in-effect */
+    if (!hasSupabaseConfig) {
+      setLoading(false);
+      return undefined;
+    }
+    let unsub = () => {};
+    (async () => {
+      const { data } = await supabase.auth.getSession();
+      setSession(data.session ?? null);
+      setLoading(false);
+      const { data: listener } = supabase.auth.onAuthStateChange(
+        (_event, newSession) => {
+          setSession(newSession ?? null);
+        }
+      );
+      unsub = () => listener.subscription.unsubscribe();
+    })();
+    return () => unsub();
+    /* eslint-enable react-hooks/set-state-in-effect */
+  }, []);
+
+  // Fetch the profile row whenever the authenticated user changes.
+  useEffect(() => {
+    /* eslint-disable react-hooks/set-state-in-effect */
+    if (!hasSupabaseConfig || !session?.user) {
+      setProfile(null);
+      return undefined;
+    }
+    const uid = session.user.id;
+    let cancelled = false;
+    (async () => {
+      const { data } = await supabase
+        .from("profiles")
+        .select("*")
+        .eq("id", uid)
+        .maybeSingle();
+      if (cancelled) return;
+      setProfile(data ?? null);
+    })();
+    return () => {
+      cancelled = true;
+    };
+    /* eslint-enable react-hooks/set-state-in-effect */
+  }, [session?.user?.id, session?.user]);
+
+  const user = useMemo(() => {
+    if (!session?.user) return null;
+    return {
+      id: session.user.id,
+      email: profile?.email ?? session.user.email ?? "",
+      name:
+        profile?.name ??
+        session.user.user_metadata?.name ??
+        (session.user.email ? session.user.email.split("@")[0] : "there"),
+      createdAt: profile?.created_at ?? session.user.created_at,
+    };
+  }, [session, profile]);
 
   const value = useMemo(() => {
-    const register = ({ name, email, password }) => {
-      const normalizedEmail = email.trim().toLowerCase();
-      if (!name || !normalizedEmail || !password) {
-        throw new Error("All fields are required.");
+    const requireConfig = () => {
+      if (!hasSupabaseConfig) {
+        throw new Error(
+          "Supabase is not configured. Set VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY in your .env file."
+        );
       }
-      if (users.some((u) => u.email === normalizedEmail)) {
-        throw new Error("An account with this email already exists.");
-      }
-      const newUser = {
-        id: `u_${Date.now()}`,
-        name: name.trim(),
-        email: normalizedEmail,
+    };
+
+    const register = async ({ name, email, password }) => {
+      requireConfig();
+      const trimmedEmail = email.trim().toLowerCase();
+      const trimmedName = name.trim();
+      const { data, error } = await supabase.auth.signUp({
+        email: trimmedEmail,
         password,
-        createdAt: new Date().toISOString(),
-        orders: [],
+        options: { data: { name: trimmedName } },
+      });
+      if (error) throw new Error(error.message);
+      if (!data.session) {
+        // Email confirmation is enabled on the project.
+        throw new Error(
+          "Check your email to confirm the account, then sign in. " +
+            "(Tip: disable email confirmation in Supabase → Authentication → Providers → Email for instant demo sign-ups.)"
+        );
+      }
+      return {
+        id: data.user.id,
+        email: data.user.email,
+        name: trimmedName,
       };
-      setUsers([...users, newUser]);
-      setSession({ id: newUser.id, email: newUser.email });
-      return newUser;
     };
 
-    const login = ({ email, password }) => {
-      const normalizedEmail = email.trim().toLowerCase();
-      const match = users.find(
-        (u) => u.email === normalizedEmail && u.password === password
-      );
-      if (!match) throw new Error("Invalid email or password.");
-      setSession({ id: match.id, email: match.email });
-      return match;
+    const login = async ({ email, password }) => {
+      requireConfig();
+      const { data, error } = await supabase.auth.signInWithPassword({
+        email: email.trim().toLowerCase(),
+        password,
+      });
+      if (error) throw new Error(error.message);
+      return {
+        id: data.user.id,
+        email: data.user.email,
+        name: data.user.user_metadata?.name ?? data.user.email.split("@")[0],
+      };
     };
 
-    const logout = () => setSession(null);
-
-    const currentUser = session
-      ? users.find((u) => u.id === session.id) || null
-      : null;
-
-    const updateProfile = (patch) => {
-      if (!currentUser) return;
-      setUsers(
-        users.map((u) =>
-          u.id === currentUser.id ? { ...u, ...patch, id: u.id } : u
-        )
-      );
+    const logout = async () => {
+      if (!hasSupabaseConfig) return;
+      await supabase.auth.signOut();
     };
 
-    const addOrder = (order) => {
-      if (!currentUser) return;
-      const orders = [...(currentUser.orders || []), order];
-      setUsers(
-        users.map((u) => (u.id === currentUser.id ? { ...u, orders } : u))
-      );
+    const updateProfile = async (patch) => {
+      requireConfig();
+      if (!session?.user) return;
+      const updates = {};
+      if (typeof patch.name === "string") updates.name = patch.name.trim();
+      if (typeof patch.email === "string") updates.email = patch.email.trim().toLowerCase();
+      if (Object.keys(updates).length === 0) return;
+      const { data, error } = await supabase
+        .from("profiles")
+        .update(updates)
+        .eq("id", session.user.id)
+        .select()
+        .single();
+      if (error) throw new Error(error.message);
+      setProfile(data);
     };
 
     return {
-      user: currentUser,
-      isAuthenticated: Boolean(currentUser),
+      user,
+      isAuthenticated: Boolean(user),
+      loading,
       register,
       login,
       logout,
       updateProfile,
-      addOrder,
     };
-  }, [users, session, setUsers, setSession]);
+  }, [user, loading, session]);
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }

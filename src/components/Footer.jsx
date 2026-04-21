@@ -41,11 +41,11 @@ export default function Footer() {
               className="flex items-center gap-2 text-lg font-extrabold tracking-tight"
             >
               <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-brand-600 text-white shadow-soft">
-                S
+                k
               </span>
               <span>
-                Shop
-                <span className="text-brand-600 dark:text-brand-400">Wave</span>
+                kulmiye
+                <span className="text-brand-600 dark:text-brand-400">Shop</span>
               </span>
             </Link>
             <p className="mt-3 text-sm text-slate-500 dark:text-slate-400">
@@ -76,7 +76,7 @@ export default function Footer() {
         </div>
 
         <div className="mt-10 flex flex-col items-center justify-between gap-4 border-t border-slate-100 pt-6 text-xs text-slate-500 dark:border-slate-800 dark:text-slate-400 sm:flex-row">
-          <p>© {new Date().getFullYear()} ShopWave. All rights reserved.</p>
+          <p>© {new Date().getFullYear()} kulmiyeShop. All rights reserved.</p>
           <p>Crafted for demo purposes — not a real store.</p>
         </div>
       </div>

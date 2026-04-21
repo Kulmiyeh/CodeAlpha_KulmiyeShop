@@ -45,10 +45,10 @@ export default function Navbar() {
           className="flex items-center gap-2 text-lg font-extrabold tracking-tight"
         >
           <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-brand-600 text-white shadow-soft">
-            S
+            k
           </span>
           <span>
-            Shop<span className="text-brand-600 dark:text-brand-400">Wave</span>
+            kulmiye<span className="text-brand-600 dark:text-brand-400">Shop</span>
           </span>
         </Link>
 

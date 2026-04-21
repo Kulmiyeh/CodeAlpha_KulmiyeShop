@@ -1,22 +1,22 @@
-# ShopWave
+# kulmiyeShop
 
-A modern, minimal e-commerce starter built with **React + Vite + Tailwind CSS**. ShopWave ships with everything you need for a small storefront: product browsing, search, filters, cart, checkout, authentication, wishlist, dark mode, toasts, and order history — all in a clean, responsive UI.
+A modern, minimal e-commerce app built with **React + Vite + Tailwind CSS** on the frontend and **Supabase** (Postgres + Auth) on the backend.
 
-> Products are sourced from the free [DummyJSON](https://dummyjson.com) public API.
+> Auth, products, orders and user profiles are all persisted in your own Supabase project. Products are seeded once from the free [DummyJSON](https://dummyjson.com) catalog.
 
-![ShopWave preview](https://dummyjson.com/image/600x300/1e293b/ffffff?text=ShopWave)
+![kulmiyeShop preview](https://dummyjson.com/image/600x300/1e293b/ffffff?text=kulmiyeShop)
 
 ## ✨ Features
 
-- **Home, Products, Product Details, Cart, Checkout, Login, Register, Profile, Order Success, Wishlist, 404** pages
-- **Auth** (mock, stored in `localStorage`): register, login, logout, protected routes
-- **Cart** with add/remove/update quantity, clear, subtotal/shipping/tax/total
+- **11 pages**: Home, Products, Product Details, Cart, Checkout, Login, Register, Profile, Order Success, Wishlist, 404
+- **Supabase Auth**: register / login / logout with real sessions, protected routes
+- **Postgres-backed**: `products`, `orders`, `order_items`, `wishlist_items`, `profiles` tables with Row Level Security
+- **Cart** with add/remove/update quantity, clear, subtotal/shipping/tax/total (kept client-side via `localStorage`)
 - **Wishlist** with persistence
 - **Dark mode** toggle (class-based, persisted)
-- **Toast notifications**
-- **Loading skeletons** on product grids
+- **Toast notifications**, **loading skeletons**
 - **Search**, **category filter**, **sort**, and **pagination**
-- **Order history** persisted per-user
+- **Order history** loaded from the database per-user
 - Reusable UI primitives: `Button`, `Input`, `Modal`, `Loader`, `ProductCard`, `ProductGrid`, `CartItem`, `ProtectedRoute`, etc.
 
 ## 🗂 Folder structure
@@ -27,12 +27,16 @@ src/
 ├── pages/            # Route-level pages
 ├── context/          # Context providers (Auth, Cart, Wishlist, Theme, Toast)
 ├── hooks/            # Reusable hooks (useLocalStorage)
+├── lib/              # External clients (supabase.js)
 ├── data/             # Static data (featured categories)
 ├── layouts/          # Layout shells (MainLayout)
 ├── routes/           # Router configuration (AppRoutes)
-├── utils/            # api, format helpers, storage
+├── utils/            # api.js (products), orders.js, format helpers
 ├── App.jsx
 └── main.jsx
+supabase/
+├── schema.sql        # Tables + RLS policies (run in Supabase SQL editor)
+└── seed.mjs          # One-off products seed script (DummyJSON → Supabase)
 ```
 
 ## 🚀 Quick start
@@ -42,24 +46,60 @@ src/
 - **Node.js** ≥ 18 (Node 20+ recommended)
 - **npm** ≥ 9 (or `pnpm` / `yarn` / `bun`)
 
-### Installation
+### 1. Install
 
 ```bash
-# 1. clone the repo (or copy this folder)
-git clone <your-repo-url> shopwave
-cd shopwave
-
-# 2. install dependencies
+git clone <your-repo-url> kulmiyeshop
+cd kulmiyeshop
 npm install
 ```
 
-### Run the dev server
+### 2. Create a Supabase project
+
+1. Go to [supabase.com](https://supabase.com) → **New project** (free plan is fine).
+2. Open **Project Settings → API** and copy the **Project URL** and **anon public key**.
+3. (Optional but recommended for a demo) go to **Authentication → Providers → Email** and **disable "Confirm email"** so signups are instant.
+
+### 3. Configure environment variables
+
+```bash
+cp .env.example .env
+```
+
+Fill in:
+
+```
+VITE_SUPABASE_URL=https://xxxxx.supabase.co
+VITE_SUPABASE_ANON_KEY=eyJ...
+```
+
+### 4. Run the database migrations
+
+Open your Supabase project → **SQL editor → New query**, paste the contents of
+[`supabase/schema.sql`](./supabase/schema.sql), and run it. This creates the
+tables, RLS policies, and sign-up trigger.
+
+### 5. Seed the products table
+
+From **Project Settings → API**, also copy the **`service_role` secret** (keep
+it secret — it bypasses RLS). Then run:
+
+```bash
+SUPABASE_URL=https://xxxxx.supabase.co \
+SUPABASE_SERVICE_ROLE_KEY=eyJ... \
+node supabase/seed.mjs
+```
+
+This fetches the ~200 DummyJSON products and upserts them into your
+`public.products` table.
+
+### 6. Run the dev server
 
 ```bash
 npm run dev
 ```
 
-Vite will start the app at [http://localhost:5173](http://localhost:5173) with hot-module reload.
+Vite will start the app at [http://localhost:5173](http://localhost:5173).
 
 ### Available scripts
 
@@ -73,20 +113,43 @@ Vite will start the app at [http://localhost:5173](http://localhost:5173) with h
 ## 🧪 Try it locally
 
 1. Open [http://localhost:5173](http://localhost:5173).
-2. Click **Sign up** to create a demo account (stored in your browser's `localStorage`).
+2. Click **Sign up** to create a real account — a row is inserted into your
+   Supabase `auth.users` + `public.profiles` tables.
 3. Browse products, search, filter by category, add items to the cart and wishlist.
-4. Click **Proceed to checkout**, fill in the shipping and (fake) payment forms, and place the order.
-5. Visit **My account → Order history** to see your past orders.
+4. Click **Proceed to checkout**, fill in the shipping and (fake) payment forms, and place the order. A new row is inserted into `public.orders` with line items in `public.order_items`.
+5. Visit **My account → Order history** to see your past orders, loaded from Supabase.
 
-> All user data lives in `localStorage` under keys prefixed with `shopwave:`. Clear it from your browser's DevTools to reset.
+> Cart and wishlist are kept in `localStorage` (keys prefixed with `shopwave:`) since they don't need a server round-trip.
 
 ## 🎨 Customizing the theme
 
 Tailwind's config lives in [`tailwind.config.js`](./tailwind.config.js). The brand palette is exposed as `brand-50 … brand-900`. Dark mode is class-based — toggled via the button in the navbar and persisted in `localStorage` under `shopwave:theme`.
 
-## 🔌 Swap the product API
+## 🗄 Database schema
 
-The product API is abstracted in [`src/utils/api.js`](./src/utils/api.js). Replace the `BASE_URL` (or the whole module) with your own backend to plug in a real product feed — the shape matches DummyJSON's response.
+The Supabase schema lives in [`supabase/schema.sql`](./supabase/schema.sql):
+
+| Table            | Purpose                                             |
+| ---------------- | --------------------------------------------------- |
+| `profiles`       | Extends `auth.users` with `name`, `email`, etc.    |
+| `products`       | Seeded catalog. Publicly readable.                  |
+| `orders`         | One row per placed order. Owner-only (RLS).        |
+| `order_items`    | Line items per order. Owner-only (via join).       |
+| `wishlist_items` | Per-user favourites. Owner-only (RLS).             |
+
+All tables have Row Level Security enabled so users can only see and write
+their own data via the anon key. A trigger on `auth.users` auto-creates the
+matching `profiles` row on sign-up.
+
+## 🔌 Swap the backend
+
+If you don't want Supabase, [`src/utils/api.js`](./src/utils/api.js) and
+[`src/utils/orders.js`](./src/utils/orders.js) are the only places that touch
+the database. Replace them with fetches to your own REST / GraphQL backend —
+the shape returned to the UI (`{ products, total }`, `{ id, items, total, … }`)
+is documented in those files. If `VITE_SUPABASE_URL` is not set, the product
+API automatically falls back to [DummyJSON](https://dummyjson.com) so the app
+still renders.
 
 ## ☁️ Deployment
 
@@ -133,8 +196,9 @@ Upload the contents of `dist/` to the host of your choice. Make sure to configur
 
 ## 📝 Notes & caveats
 
-- Authentication is a **mock**: user records and passwords live in `localStorage` in cleartext. It is fine for demos and local development, but **do not use as-is in production**.
-- Checkout does not process real payments — the UI is for demonstration purposes only.
+- Authentication is real (Supabase Auth, email + password, JWT sessions). For production you'll want to re-enable email confirmation, add rate limiting, and consider OAuth providers.
+- Checkout does not process real payments — the payment form is UI-only.
+- When deploying, set `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` as build-time environment variables on your host (Vercel / Netlify / Cloudflare Pages all support this).
 - Product data is fetched from [DummyJSON](https://dummyjson.com). No API key is required.
 
 ## 📄 License

@@ -1,11 +1,31 @@
+import { useEffect, useState } from "react";
 import { Link, useParams } from "react-router-dom";
-import { useAuth } from "../context/AuthContext.jsx";
+import { ordersApi } from "../utils/orders.js";
+import Loader from "../components/Loader.jsx";
 import { formatPrice, formatDate } from "../utils/format.js";
 
 export default function OrderSuccess() {
   const { orderId } = useParams();
-  const { user } = useAuth();
-  const order = user?.orders?.find((o) => o.id === orderId);
+  const [order, setOrder] = useState(null);
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    let cancelled = false;
+    ordersApi
+      .get(orderId)
+      .then((data) => {
+        if (!cancelled) setOrder(data);
+      })
+      .catch(() => {
+        if (!cancelled) setOrder(null);
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [orderId]);
 
   return (
     <div className="container-page py-16">
@@ -26,13 +46,17 @@ export default function OrderSuccess() {
         </h1>
         <p className="mt-3 text-slate-500 dark:text-slate-400">
           Your order{" "}
-          <span className="font-semibold text-slate-800 dark:text-slate-100">
+          <span className="font-mono text-xs text-slate-800 dark:text-slate-100">
             {orderId}
           </span>{" "}
           has been confirmed. A receipt is on the way to your inbox.
         </p>
 
-        {order && (
+        {loading ? (
+          <div className="mt-10">
+            <Loader label="Loading order…" />
+          </div>
+        ) : order ? (
           <div className="card mt-10 p-6 text-left">
             <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-4 dark:border-slate-800">
               <div>
@@ -89,7 +113,7 @@ export default function OrderSuccess() {
               ))}
             </ul>
           </div>
-        )}
+        ) : null}
 
         <div className="mt-8 flex flex-wrap justify-center gap-3">
           <Link to="/products" className="btn-primary">

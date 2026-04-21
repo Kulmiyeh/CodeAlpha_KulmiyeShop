@@ -1,8 +1,10 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { useAuth } from "../context/AuthContext.jsx";
 import { useToast } from "../context/ToastContext.jsx";
 import Input from "../components/Input.jsx";
+import Loader from "../components/Loader.jsx";
+import { ordersApi } from "../utils/orders.js";
 import { formatDate, formatPrice } from "../utils/format.js";
 
 export default function Profile() {
@@ -11,16 +13,54 @@ export default function Profile() {
   const [name, setName] = useState(user?.name || "");
   const [email, setEmail] = useState(user?.email || "");
   const [editing, setEditing] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [orders, setOrders] = useState([]);
+  const [ordersLoading, setOrdersLoading] = useState(true);
+
+  useEffect(() => {
+    /* eslint-disable react-hooks/set-state-in-effect */
+    if (!user) return;
+    setName(user.name);
+    setEmail(user.email);
+    /* eslint-enable react-hooks/set-state-in-effect */
+  }, [user]);
+
+  useEffect(() => {
+    /* eslint-disable react-hooks/set-state-in-effect */
+    if (!user) return undefined;
+    let cancelled = false;
+    setOrdersLoading(true);
+    ordersApi
+      .list()
+      .then((data) => {
+        if (!cancelled) setOrders(data);
+      })
+      .catch(() => {
+        if (!cancelled) setOrders([]);
+      })
+      .finally(() => {
+        if (!cancelled) setOrdersLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+    /* eslint-enable react-hooks/set-state-in-effect */
+  }, [user]);
 
   if (!user) return null;
 
-  const orders = [...(user.orders || [])].reverse();
-
-  const handleSave = (e) => {
+  const handleSave = async (e) => {
     e.preventDefault();
-    updateProfile({ name, email: email.trim().toLowerCase() });
-    toast.success("Profile updated");
-    setEditing(false);
+    setSaving(true);
+    try {
+      await updateProfile({ name, email: email.trim().toLowerCase() });
+      toast.success("Profile updated");
+      setEditing(false);
+    } catch (err) {
+      toast.error(err.message || "Could not update profile.");
+    } finally {
+      setSaving(false);
+    }
   };
 
   return (
@@ -69,8 +109,12 @@ export default function Profile() {
                 required
               />
               <div className="flex gap-2">
-                <button type="submit" className="btn-primary flex-1">
-                  Save changes
+                <button
+                  type="submit"
+                  disabled={saving}
+                  className="btn-primary flex-1"
+                >
+                  {saving ? "Saving…" : "Save changes"}
                 </button>
                 <button
                   type="button"
@@ -98,7 +142,9 @@ export default function Profile() {
 
         <section>
           <h2 className="mb-4 text-xl font-semibold">Order history</h2>
-          {orders.length === 0 ? (
+          {ordersLoading ? (
+            <Loader label="Loading orders…" />
+          ) : orders.length === 0 ? (
             <div className="card flex flex-col items-center gap-3 p-10 text-center">
               <div className="text-4xl" aria-hidden>
                 📦
@@ -116,8 +162,8 @@ export default function Profile() {
                 <li key={order.id} className="card p-5">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div>
-                      <p className="text-sm font-semibold">
-                        Order {order.id}
+                      <p className="font-mono text-xs text-slate-500 dark:text-slate-400">
+                        {order.id}
                       </p>
                       <p className="text-xs text-slate-500 dark:text-slate-400">
                         Placed on {formatDate(order.createdAt)}
@@ -132,23 +178,30 @@ export default function Profile() {
                       </span>
                     </div>
                   </div>
-                  <ul className="mt-4 divide-y divide-slate-100 dark:divide-slate-800">
+
+                  <ul className="mt-4 grid gap-2 sm:grid-cols-2">
                     {order.items.map((item) => (
                       <li
-                        key={item.id}
-                        className="flex items-center gap-3 py-2 first:pt-0 last:pb-0"
+                        key={`${order.id}-${item.id}`}
+                        className="flex items-center gap-3 rounded-xl bg-slate-50 p-3 dark:bg-slate-800/50"
                       >
-                        <div className="h-10 w-10 flex-shrink-0 overflow-hidden rounded-lg bg-slate-100 dark:bg-slate-800">
-                          <img
-                            src={item.thumbnail}
-                            alt={item.title}
-                            className="h-full w-full object-cover"
-                          />
+                        <div className="h-10 w-10 flex-shrink-0 overflow-hidden rounded-lg bg-white dark:bg-slate-900">
+                          {item.thumbnail && (
+                            <img
+                              src={item.thumbnail}
+                              alt={item.title}
+                              className="h-full w-full object-cover"
+                            />
+                          )}
                         </div>
-                        <p className="flex-1 truncate text-sm">{item.title}</p>
-                        <p className="text-xs text-slate-500 dark:text-slate-400">
-                          × {item.quantity}
-                        </p>
+                        <div className="flex-1 overflow-hidden">
+                          <p className="truncate text-xs font-medium">
+                            {item.title}
+                          </p>
+                          <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                            Qty {item.quantity} · {formatPrice(item.price)}
+                          </p>
+                        </div>
                       </li>
                     ))}
                   </ul>

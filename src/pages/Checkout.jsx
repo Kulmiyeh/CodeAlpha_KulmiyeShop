@@ -5,6 +5,7 @@ import { useAuth } from "../context/AuthContext.jsx";
 import { useToast } from "../context/ToastContext.jsx";
 import Input from "../components/Input.jsx";
 import { formatPrice } from "../utils/format.js";
+import { ordersApi } from "../utils/orders.js";
 
 const initialShipping = {
   fullName: "",
@@ -25,7 +26,7 @@ const initialPayment = {
 
 export default function Checkout() {
   const { items, subtotal, shipping, tax, total, clear } = useCart();
-  const { user, addOrder } = useAuth();
+  const { user } = useAuth();
   const toast = useToast();
   const navigate = useNavigate();
   const [shippingInfo, setShippingInfo] = useState({
@@ -59,36 +60,26 @@ export default function Checkout() {
   const handlePayment = (field) => (e) =>
     setPaymentInfo((prev) => ({ ...prev, [field]: e.target.value }));
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
     setSubmitting(true);
-
-    const orderId = `ORD-${Date.now().toString().slice(-8)}`;
-    const order = {
-      id: orderId,
-      items: items.map((item) => ({
-        id: item.id,
-        title: item.title,
-        price: item.price,
-        quantity: item.quantity,
-        thumbnail: item.thumbnail,
-      })),
-      subtotal,
-      shipping,
-      tax,
-      total,
-      shippingInfo,
-      createdAt: new Date().toISOString(),
-      status: "confirmed",
-    };
-
-    // Simulate network latency to give the UI a real feel.
-    setTimeout(() => {
-      addOrder(order);
+    try {
+      const order = await ordersApi.create({
+        items,
+        subtotal,
+        shipping,
+        tax,
+        total,
+        shippingInfo,
+      });
       clear();
       toast.success("Order placed successfully!");
-      navigate(`/order-success/${orderId}`, { replace: true });
-    }, 600);
+      navigate(`/order-success/${order.id}`, { replace: true });
+    } catch (err) {
+      toast.error(err.message || "Could not place order. Please try again.");
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   return (

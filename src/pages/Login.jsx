@@ -16,12 +16,12 @@ export default function Login() {
   const [error, setError] = useState(null);
   const [submitting, setSubmitting] = useState(false);
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
     setError(null);
     setSubmitting(true);
     try {
-      const user = login({ email, password });
+      const user = await login({ email, password });
       toast.success(`Welcome back, ${user.name.split(" ")[0]}!`);
       navigate(from, { replace: true });
     } catch (err) {
@@ -74,7 +74,7 @@ export default function Login() {
           </form>
 
           <p className="mt-6 text-center text-sm text-slate-500 dark:text-slate-400">
-            New to ShopWave?{" "}
+            New to kulmiyeShop?{" "}
             <Link
               to="/register"
               className="font-semibold text-brand-600 hover:text-brand-700 dark:text-brand-400"

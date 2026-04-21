@@ -21,7 +21,7 @@ export default function Register() {
   const update = (field) => (e) =>
     setForm((prev) => ({ ...prev, [field]: e.target.value }));
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
     setError(null);
     if (form.password.length < 6) {
@@ -34,12 +34,12 @@ export default function Register() {
     }
     setSubmitting(true);
     try {
-      const user = register({
+      const user = await register({
         name: form.name,
         email: form.email,
         password: form.password,
       });
-      toast.success(`Welcome to ShopWave, ${user.name.split(" ")[0]}!`);
+      toast.success(`Welcome to kulmiyeShop, ${user.name.split(" ")[0]}!`);
       navigate("/", { replace: true });
     } catch (err) {
       setError(err.message);
@@ -54,7 +54,7 @@ export default function Register() {
         <div className="card p-8">
           <h1 className="text-2xl font-bold tracking-tight">Create account</h1>
           <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
-            Join ShopWave in seconds — it's free.
+            Join kulmiyeShop in seconds — it's free.
           </p>
 
           <form onSubmit={handleSubmit} className="mt-6 space-y-4">
